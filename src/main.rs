@@ -109,8 +109,8 @@ const USAGE: &str = "pascal-triangle-explorer [options]
   --kin ORDER        kinship order: one-factor | look-alike
   --fraction-colors  value | phase | auto (how fractions color)
   --layers a,b,c     active layers: value kummer lucas crt dlog pdigit gradient distzero magnitude
-                     density variance rarity moire primes stripes lagdiff magnify average bandpass
-                     afterimage
+                     density variance rarity moire primes stripes lagdiff magnify zetawave
+                     grhresidue average bandpass afterimage
   --field MODE       math | palette (field color mode)
   --export FILE.png  render once without a window and write a PNG
   --svg FILE.svg     write rows 0..R−1 (--rows, at most 1024) as an SVG (residue / mask / valuation)
