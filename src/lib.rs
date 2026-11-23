@@ -10,10 +10,12 @@
 //! * [`export`]  — PNG export of the canvas texture
 //! * [`tetra`] / [`tetra_gpu`] — the tetra stack: one 3D slice per modulus
 //! * [`wave_overlay`] — the "modular wave" overlay: one row of the triangle as a wave
+//! * [`numtheory`] — sieve, π, li, ψ, μ, M, σ, φ and the zeta zeros (the Riemann features)
 pub mod export;
 pub mod gpu;
 pub mod layers;
 pub mod math;
+pub mod numtheory;
 pub mod palette;
 pub mod sweep;
 pub mod tetra;
