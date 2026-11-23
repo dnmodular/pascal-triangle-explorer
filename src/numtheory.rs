@@ -25,7 +25,7 @@ const MERTENS_STRIDE: u32 = 1024;
 /// Euler–Mascheroni γ.
 pub const EULER_GAMMA: f64 = 0.577_215_664_901_532_9;
 /// Robin's constant e^γ.
-pub const E_GAMMA: f64 = 1.781_072_417_990_197_9;
+pub const E_GAMMA: f64 = 1.781_072_417_990_198;
 /// Schoenfeld's fence |π(n) − li(n)| < √n·ln n/(8π) holds from here on (under RH).
 pub const SCHOENFELD_FROM: u32 = 2657;
 /// Robin's inequality σ(n) < e^γ·n·ln ln n holds past this n (⟺ RH).
@@ -124,7 +124,7 @@ impl Engine {
             while n <= hi {
                 let i = (n - lo) as usize;
                 let (mut e, mut pk) = (0u32, 1u64);
-                while rem[i] % p == 0 {
+                while rem[i].is_multiple_of(p) {
                     rem[i] /= p;
                     e += 1;
                     pk *= p as u64;
@@ -447,7 +447,7 @@ mod tests {
         assert_eq!(sigma(5040), 19_344);
         assert_eq!((sigma(1), sigma(12), sigma(97)), (1, 28, 98));
         assert_eq!((phi(1), phi(10), phi(97), phi(360)), (1, 4, 96, 96));
-        assert!((li(10_000.0) - 1246.137_215_9).abs() < 1e-6, "{}", li(10_000.0));
+        assert!((li(10_000.0) - 1_246.137_215_9).abs() < 1e-6, "{}", li(10_000.0));
         assert!((li(2.0) - 1.045_163_780_117_493).abs() < 1e-12);
         assert!((li(1e6) - 78_627.549_159_5).abs() < 1e-4, "{}", li(1e6));
         let mut e = engine();
@@ -479,7 +479,7 @@ mod tests {
         e.ensure(3 * SEGMENT + 17);
         for n in (1..3 * SEGMENT + 17).step_by(977).chain([SEGMENT - 1, SEGMENT, SEGMENT + 1, 2 * SEGMENT]) {
             let f = factor(n as u64);
-            let mu = if f.iter().any(|&(_, e)| e > 1) { 0 } else if f.len() % 2 == 0 { 1 } else { -1 };
+            let mu = if f.iter().any(|&(_, e)| e > 1) { 0 } else if f.len().is_multiple_of(2) { 1 } else { -1 };
             assert_eq!(e.mobius(n), Some(mu), "μ({n})");
             let prime = f.len() == 1 && f[0].1 == 1;
             assert_eq!(e.primes_upto(n).last() == Some(&n), prime, "{n} prime");
