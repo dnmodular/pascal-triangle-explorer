@@ -627,6 +627,23 @@ while the modulus or the mode changes:
   modulus to start from, so those frames draw the exact residue. What shows there:
   μ = P/Q < 1 has P's holes, and its residue Q·C mod P depends only on Q mod P (3/4
   colors as mod 3, 10/11 as mod 10).
+* **RH fences** (panel): three gauges at n, the sweep's modulus (a fraction's
+  whole part) or the hovered row, each the reading over its bound as a bar, with
+  the numbers below and the session's worst reading of each (*reset the log*
+  forgets it):
+  * *prime*: (π(n) − li(n)) / (√n·ln n/(8π)), Schoenfeld's bound under the Riemann
+    hypothesis, from n = 2657 (at 2656 it is 101.9%; just inside, 97.2% at 2658).
+  * *Mertens*: M(n)/√n, M the sum of μ, from n = 2. This is **not** an RH bound:
+    |M(n)| < √n is the Mertens conjecture, disproved by Odlyzko and te Riele
+    (1985); RH is equivalent to M(n) = O(n^(1/2+ε)). It holds for every n up to
+    10¹⁶, so it stays a valid check here.
+  * *Robin*: σ(n)/(n·ln ln n) over e^γ, from n = 5041; below e^γ for every n > 5040
+    exactly when RH holds. ★ marks a record (a ratio above every earlier n past
+    5040), and the records met are listed.
+  The tables (primes, μ, M, σ records) grow by segments of 2¹⁸ rows as far as the
+  largest n asked for, up to 10⁷; σ alone also works past it (by trial division).
+  All three hold for every n up to 10⁷ (the tests check them all), so a reading
+  past 100% is shown in red and logged as a bug.
 * **Tween (ms):** a display-only transition. When consecutive frames run the same
   field pipeline on the same view, the field morphs (smoothstep lerp, as in the
   reference); otherwise the picture cross-dissolves. The resolve pass still writes

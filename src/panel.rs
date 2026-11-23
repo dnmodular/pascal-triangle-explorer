@@ -62,6 +62,8 @@ pub(crate) fn panel_ui(ui: &mut egui::Ui, model: &mut Model, canvas_px: (u32, u3
         mono_line(ui, &info).on_hover_text("Zeros are where every prime-power factor of m divides C(n,k); the CRT layer shows which ones do.");
     });
 
+    section(ui, "RH fences", |ui| rh_fences(ui, model));
+
     section(ui, "View", |ui| {
         ui.horizontal(|ui| {
             weak(ui, "rows");
@@ -331,3 +333,82 @@ pub(crate) fn panel_ui(ui: &mut egui::Ui, model: &mut Model, canvas_px: (u32, u3
     ui.separator();
     note(ui, "Keys: space play/pause · ←/→ step · PgUp/PgDn ±10 steps · ↑/↓ rows · shift = ×10 · F fit. Drag to pan, wheel to zoom, double-click to fit. Hover a cell to inspect it; click it to pin its row for the wave (Esc releases) · W wave on/off · F11 fullscreen (Esc returns).");
 }
+
+/// The three fences at the sweep's position (or the hovered row), each as a bar of its
+/// value over its bound, with the session's worst reading and the Robin records met.
+fn rh_fences(ui: &mut egui::Ui, model: &mut Model) {
+    use pascal::numtheory::{COMPUTE_CAP, E_GAMMA, ROBIN_FROM, SCHOENFELD_FROM};
+    ui.horizontal(|ui| {
+        weak(ui, "n from");
+        let src = &mut model.fences.source;
+        ui.selectable_value(src, FenceSource::Sweep, "the sweep").on_hover_text("n is the modulus (a fraction's whole part): sweep and the gauges follow");
+        ui.selectable_value(src, FenceSource::Hover, "the hovered row").on_hover_text("n is the row under the pointer (the modulus while nothing is hovered)");
+    });
+    let n = model.fence_n();
+    let f = model.fences.read(n);
+    let log = &model.fences;
+    mono_line(ui, &format!("n = {}", group(n as u64)));
+    let nf = n as f64;
+    let gauge = |ui: &mut egui::Ui, i: usize, v: Option<f64>, what: &str, detail: String, missing: String, tip: &str| {
+        ui.horizontal(|ui| {
+            ui.add_sized([64.0, 18.0], egui::Label::new(egui::RichText::new(what).strong())).on_hover_text(tip);
+            match v {
+                Some(x) => {
+                    let a = x.abs();
+                    let color = if a >= 1.0 { Color32::from_rgb(230, 60, 60) } else if a >= 0.8 { Color32::from_rgb(230, 160, 60) } else { Color32::from_rgb(90, 170, 110) };
+                    ui.add(egui::ProgressBar::new(a.min(1.0) as f32).desired_width(150.0).fill(color).text(format!("{:.1}%", a * 100.0))).on_hover_text(tip);
+                }
+                None => {
+                    weak(ui, missing);
+                }
+            }
+        });
+        if v.is_some() {
+            mono_note(ui, &detail);
+        }
+        if let Some((mx, at)) = log.max[i] {
+            mono_note(ui, &format!("session max {:.2}% at n = {}", mx * 100.0, group(at as u64)));
+        }
+    };
+    let bound = nf.sqrt() * nf.ln() / (8.0 * std::f64::consts::PI);
+    gauge(
+        ui,
+        0,
+        f.prime,
+        "prime",
+        format!("π(n) − li(n) = {} − {:.1} = {:+.1} of ±{bound:.1}", f.pi.unwrap_or(0), f.li, f.pi.unwrap_or(0) as f64 - f.li),
+        if n > COMPUTE_CAP { format!("π only to {}", group(COMPUTE_CAP as u64)) } else { format!("from n = {SCHOENFELD_FROM}") },
+        "Schoenfeld (1976): under the Riemann hypothesis |π(n) − li(n)| < √n·ln n/(8π) for every n ≥ 2657. Below 2657 it fails (101.9% at 2656), which is why it starts there; the tightest point after is 97.2% at n = 2658. Checked for every n up to 10⁷ in the tests.",
+    );
+    gauge(
+        ui,
+        1,
+        f.mertens,
+        "Mertens",
+        format!("M(n) = Σμ(k) = {:+} of ±√n = ±{:.1}", f.m.unwrap_or(0), nf.sqrt()),
+        if n > COMPUTE_CAP { format!("M only to {}", group(COMPUTE_CAP as u64)) } else { "from n = 2".into() },
+        "|M(n)| < √n is the Mertens conjecture, NOT a consequence of the Riemann hypothesis: Odlyzko and te Riele disproved it in 1985 (the first counterexample is unknown and enormous). RH is equivalent to M(n) = O(n^(1/2+ε)). It does hold for every n up to 10¹⁶ (strictly from n = 2), so within this range a crossing would still be a bug.",
+    );
+    gauge(
+        ui,
+        2,
+        f.robin,
+        "Robin",
+        format!("σ(n)/(n·ln ln n) = {:.5} of e^γ = {E_GAMMA:.5}{}", f.robin.unwrap_or(0.0) * E_GAMMA, if f.robin_record { "   ★ record" } else { "" }),
+        format!("from n = {}", ROBIN_FROM + 1),
+        "Robin (1984): σ(n) < e^γ·n·ln ln n for every n > 5040 if and only if the Riemann hypothesis holds (5040 itself is over, at 100.6%). ★ marks a record: a ratio above every earlier n past 5040 (the records run through the colossally abundant numbers).",
+    );
+    let log = &model.fences;
+    if !log.records.is_empty() {
+        let shown: Vec<String> = log.records.iter().rev().take(6).map(|&r| group(r as u64)).collect();
+        mono_note(ui, &format!("Robin records met: {}{}", shown.join(", "), if log.records.len() > 6 { ", …" } else { "" }));
+    }
+    if !log.crossings.is_empty() {
+        let (i, at, v) = log.crossings[log.crossings.len() - 1];
+        ui.colored_label(Color32::from_rgb(230, 60, 60), format!("{} fence crossed at n = {} ({:.2}%): a bug", ["prime", "Mertens", "Robin"][i], group(at as u64), v * 100.0));
+    }
+    if ui.small_button("reset the log").on_hover_text("Forget the session's maxima and records").clicked() {
+        model.fences.reset();
+    }
+}
+

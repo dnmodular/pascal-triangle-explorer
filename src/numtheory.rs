@@ -349,7 +349,8 @@ pub struct Fences {
     pub prime: Option<f64>,
     pub pi: Option<u32>,
     pub li: f64,
-    /// M(n)/√n (the disproved Mertens conjecture's bound; it holds far past the cap).
+    /// M(n)/√n for n ≥ 2 (the disproved Mertens conjecture's bound; it holds far past the
+    /// cap).
     pub mertens: Option<f64>,
     pub m: Option<i32>,
     /// σ(n)/(n·ln ln n) over e^γ: Robin's inequality, equivalent to RH, for n > 5040.
@@ -367,7 +368,8 @@ pub fn fences(n: u32) -> Fences {
     let li = li(nf);
     let prime = pi.filter(|_| n >= SCHOENFELD_FROM).map(|p| (p as f64 - li) / (nf.sqrt() * nf.ln() / (8.0 * std::f64::consts::PI)));
     let m = if n >= 1 { e.mertens(n) } else { None };
-    let mertens = m.map(|m| m as f64 / nf.sqrt());
+    // (strict from n = 2: |M(1)| = 1 = √1)
+    let mertens = m.filter(|_| n >= 2).map(|m| m as f64 / nf.sqrt());
     let sigma = if n >= 1 { sigma(n as u64) } else { 0 };
     let robin = (n > ROBIN_FROM).then(|| sigma as f64 / (nf * nf.ln().ln()) / E_GAMMA);
     let robin_record = n > ROBIN_FROM && n <= COMPUTE_CAP && e.robin_records(n).last().is_some_and(|&(r, _)| r == n);

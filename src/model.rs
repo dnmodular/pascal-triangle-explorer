@@ -70,6 +70,69 @@ impl FracColors {
     }
 }
 
+/// Where the RH fences read n.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum FenceSource {
+    /// The sweep's position: the modulus (its whole part for a fraction).
+    #[default]
+    Sweep,
+    /// The hovered cell's row (the modulus while nothing is hovered).
+    Hover,
+}
+
+/// The fences' readout and the session's log.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FenceLog {
+    pub(crate) source: FenceSource,
+    /// The last reading (worked out again only when n changes).
+    pub(crate) last: Option<pascal::numtheory::Fences>,
+    /// The session's largest |value / bound| of the prime, Mertens and Robin fences, and
+    /// the n it was read at.
+    pub(crate) max: [Option<(f64, u32)>; 3],
+    /// Robin records met this session.
+    pub(crate) records: Vec<u32>,
+    /// Readings past a bound (each would be a bug: see `numtheory`).
+    pub(crate) crossings: Vec<(usize, u32, f64)>,
+}
+
+impl FenceLog {
+    /// The three fences as fractions of their bounds (|·|), in order prime, Mertens, Robin.
+    pub(crate) fn fractions(f: &pascal::numtheory::Fences) -> [Option<f64>; 3] {
+        [f.prime.map(f64::abs), f.mertens.map(f64::abs), f.robin]
+    }
+
+    /// Read the fences at n (cached while n stays), logging the maxima, the Robin
+    /// records and any crossing.
+    pub(crate) fn read(&mut self, n: u32) -> pascal::numtheory::Fences {
+        if let Some(f) = self.last.filter(|f| f.n == n) {
+            return f;
+        }
+        let f = pascal::numtheory::fences(n);
+        for (i, v) in Self::fractions(&f).into_iter().enumerate() {
+            let Some(v) = v else { continue };
+            if self.max[i].is_none_or(|(m, _)| v > m) {
+                self.max[i] = Some((v, n));
+            }
+            if v >= 1.0 {
+                log::error!("RH fence {i} crossed at n = {n}: {v}: a bug, the bound holds far past this range");
+                self.crossings.push((i, n, v));
+            }
+        }
+        if f.robin_record && !self.records.contains(&n) {
+            self.records.push(n);
+        }
+        self.last = Some(f);
+        f
+    }
+
+    /// Forget the session's log (the reading stays).
+    pub(crate) fn reset(&mut self) {
+        self.max = [None; 3];
+        self.records.clear();
+        self.crossings.clear();
+    }
+}
+
 /// Everything the user can change.
 pub(crate) struct Model {
     /// The whole modulus the sweep is at, and how far past it a decimal modulus is:
@@ -95,6 +158,9 @@ pub(crate) struct Model {
     /// Color offset and cell decorations (outlines, glow around zeros).
     pub(crate) style: CanvasStyle,
     pub(crate) frac_colors: FracColors,
+    /// The RH fences' readout: where its n comes from, the last reading and the session's
+    /// worst reading of each fence.
+    pub(crate) fences: FenceLog,
     /// The offset cycles on its own while this is on: one full turn per period.
     pub(crate) offset_playing: bool,
     pub(crate) offset_period: f32,
@@ -165,6 +231,7 @@ impl Model {
             palette: Palette::new(Scheme::Spectral),
             style: CanvasStyle::default(),
             frac_colors: FracColors::default(),
+            fences: FenceLog::default(),
             offset_playing: false,
             offset_period: 4.0,
             offset_editing: false,
@@ -568,6 +635,15 @@ impl Model {
             text.push_str(&line);
         }
         text
+    }
+
+    /// The n the RH fences read now: the sweep's modulus (the whole part of μ, at least
+    /// 1), or with `Hover` the hovered row while there is one.
+    pub(crate) fn fence_n(&self) -> u32 {
+        match (self.fences.source, self.hover) {
+            (FenceSource::Hover, Some((n, _))) => n,
+            _ => (self.modulus.m / self.modulus.q).max(1),
+        }
     }
 
     /// The Riemann maps' numbers at a cell, when they are on: ZETA WAVE's row value and
@@ -1223,5 +1299,42 @@ mod tests {
         md.layers.params.insert("zetaZero", 3);
         assert!(md.riemann_lines(1000, 0).iter().any(|x| x.starts_with("zero 3 (γ = 25.010858)")));
         assert!(md.inspector_text(1000, 0).contains("ζ wave"));
+    }
+
+    #[test]
+    fn the_fences_read_the_sweep_or_the_hovered_row_and_log_the_worst() {
+        let mut md = Model::new();
+        md.set_m(1_000_000);
+        assert_eq!(md.fence_n(), 1_000_000);
+        md.hover = Some((2658, 3));
+        assert_eq!(md.fence_n(), 1_000_000, "the sweep by default");
+        md.fences.source = FenceSource::Hover;
+        assert_eq!(md.fence_n(), 2658);
+        md.hover = None;
+        assert_eq!(md.fence_n(), 1_000_000, "nothing hovered: the modulus");
+        // a fraction reads its whole part, below 1 reads 1
+        assert!(md.goto_text("37/5"));
+        assert_eq!(md.fence_n(), 7);
+        assert!(md.goto_text("7/10"));
+        assert_eq!(md.fence_n(), 1);
+        // the log: the worst of each fence, and where
+        let f = md.fences.read(2658);
+        assert!((f.prime.unwrap().abs() - 0.9721).abs() < 1e-3);
+        md.fences.read(1_000_000);
+        md.fences.read(10_080);
+        let max = md.fences.max;
+        assert_eq!(max[0].unwrap().1, 2658);
+        assert_eq!(max[2].unwrap().1, 10_080);
+        assert!(md.fences.records.contains(&10_080), "10080 is a Robin record");
+        assert_eq!(md.fences.read(10_080), md.fences.last.unwrap(), "cached");
+        // a sweep crosses nothing (the Mertens fence starts at 2: |M(1)| = 1 = √1)
+        assert_eq!(md.fences.read(1).mertens, None);
+        for n in 2..20_000 {
+            md.fences.read(n);
+        }
+        assert!(md.fences.crossings.is_empty(), "{:?}", md.fences.crossings);
+        assert!(md.fences.max.iter().all(|m| m.is_some_and(|(v, _)| v < 1.0)));
+        md.fences.reset();
+        assert!(md.fences.max.iter().all(Option::is_none) && md.fences.records.is_empty());
     }
 }
