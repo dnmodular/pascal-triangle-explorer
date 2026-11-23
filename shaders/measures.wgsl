@@ -528,3 +528,32 @@ fn measure_magnify(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// ZETA WAVE: the row's value of Riemann's explicit formula (RAW), the prime
+// staircase minus it (RESIDUAL) or one zero's wave (SPECTRUM), which the CPU
+// works out per texel row (gpu::row_data, numtheory::zeta_wave).
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(16, 16)
+fn measure_zeta(@builtin(global_invocation_id) gid: vec3<u32>) {
+  if (gid.x >= P.grid_w || gid.y >= P.grid_h) { return; }
+  let idx = gid.y * P.grid_w + gid.x;
+  buf_a[idx] = select(0.0, rowdata[gid.y], cell_valid(cells[idx]));
+}
+
+// ---------------------------------------------------------------------------
+// GRH RESIDUE: the deviation of the primes in the cell's residue class from their
+// even share, over √n·ln(n·m) (gpu::row_data, numtheory::grh_rows), times the gain
+// (DSLOT_GRHRESIDUE.x, f32 bits), on a fixed scale. DSLOT.y = 0: m is past the
+// table's reach, nothing to draw.
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(16, 16)
+fn measure_grh(@builtin(global_invocation_id) gid: vec3<u32>) {
+  if (gid.x >= P.grid_w || gid.y >= P.grid_h) { return; }
+  let idx = gid.y * P.grid_w + gid.x;
+  let c = cells[idx];
+  let d = P.dparams[DSLOT_GRHRESIDUE];
+  if (!cell_valid(c) || d.y == 0u || c.x >= P.m) { buf_a[idx] = 0.0; return; }
+  let v = rowdata[P.grid_h + gid.y * P.m + c.x] * bitcast<f32>(d.x);
+  buf_a[idx] = clamp(v, -1.0, 1.0);
+}
+

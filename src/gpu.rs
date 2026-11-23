@@ -332,6 +332,41 @@ pub fn dslot_constants() -> String {
         .collect()
 }
 
+/// What the row table was built for: the grid's rows (first row, rows per texel,
+/// texel rows), ZETA WAVE's (mode, K, k) and GRH RESIDUE's modulus.
+type RowDataKey = (i32, u32, u32, Option<(u32, u32, u32)>, Option<u32>);
+
+/// The row the grid's texel row j samples, as the shaders' `row_of` (the same f32
+/// arithmetic), or None above the apex.
+pub fn grid_row(g: &GridSpec, j: u32) -> Option<u32> {
+    let n = g.n0 as i64 + ((j as f32 + 0.5) * g.sy).floor() as i64;
+    (0..=u32::MAX as i64).contains(&n).then_some(n as u32)
+}
+
+/// The row table the row-table measures read (see `Renderer::ensure_rowdata`): ZETA
+/// WAVE's value for each texel row ((mode, K, k): numtheory::zeta_wave, 0 where there
+/// is none), then GRH RESIDUE's for each texel row and class mod m (numtheory::grh_rows).
+/// Never empty (the binding needs a buffer).
+pub fn row_data(g: &GridSpec, zeta: Option<(u32, u32, u32)>, grh: Option<u32>) -> Vec<f32> {
+    let rows: Vec<Option<u32>> = (0..g.h).map(|j| grid_row(g, j)).collect();
+    let mut data = vec![0f32; g.h as usize];
+    if let Some((mode, k, zero)) = zeta {
+        let mut e = crate::numtheory::engine();
+        for (v, n) in data.iter_mut().zip(&rows) {
+            if let Some(n) = n {
+                *v = crate::numtheory::zeta_wave(&mut e, *n as i64, k as usize, mode, zero as usize - 1).unwrap_or(0.0) as f32;
+            }
+        }
+    }
+    if let Some(m) = grh {
+        data.extend(crate::numtheory::grh_rows(&rows, m));
+    }
+    if data.is_empty() {
+        data.push(0.0);
+    }
+    data
+}
+
 /// Bind group and pipeline layouts shared by every pass.
 struct Layouts {
     bgl0: wgpu::BindGroupLayout,
@@ -360,6 +395,7 @@ impl Layouts {
                 storage_entry(3, true),
                 storage_entry(4, false),
                 storage_entry(5, false),
+                storage_entry(6, true),
             ],
         });
         let pass_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
@@ -704,6 +740,10 @@ pub struct Renderer {
     params_buf: wgpu::Buffer,
     pass_buf: wgpu::Buffer,
     tables_buf: wgpu::Buffer,
+    /// The row-table measures' values for the rows in view (ZETA WAVE at [0, h), GRH
+    /// RESIDUE at h + j·m + r), and what they were built for.
+    rowdata_buf: wgpu::Buffer,
+    rowdata_key: Option<RowDataKey>,
     levels_buf: wgpu::Buffer,
     palette_buf: wgpu::Buffer,
     maxbuf: wgpu::Buffer,
@@ -876,6 +916,7 @@ impl Renderer {
         let params_buf = buffer(&device, "params", std::mem::size_of::<GpuParams>() as u64, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let pass_buf = buffer(&device, "pass params", PASS_STRIDE * MAX_PASSES, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let tables_buf = buffer(&device, "tables", 1024, STORAGE_RW);
+        let rowdata_buf = buffer(&device, "row data", 1024, STORAGE_RW);
         let levels_buf = buffer(&device, "levels", 1024, STORAGE_RW);
         // 1024 palette words, then the color offset's level map (64 words)
         let palette_buf = buffer(&device, "palette", 4096 + 256, STORAGE_RW);
@@ -897,7 +938,7 @@ impl Renderer {
         let canvas = Canvas::new(&device, 16, 16);
         let tween_buf = buffer(&device, "tween", 16, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let tween_prev = buffer(&device, "tween prev", 1024, STORAGE_RW);
-        let bg0 = Self::make_bg0(&device, &bgl0, &params_buf, &tables_buf, &levels_buf, &palette_buf, &cells_buf, &maxbuf);
+        let bg0 = Self::make_bg0(&device, &bgl0, &params_buf, &tables_buf, &levels_buf, &palette_buf, &cells_buf, &maxbuf, &rowdata_buf);
 
         Renderer {
             device,
@@ -913,6 +954,8 @@ impl Renderer {
             params_buf,
             pass_buf,
             tables_buf,
+            rowdata_buf,
+            rowdata_key: None,
             levels_buf,
             levels_b_off: 0,
             palette_buf,
@@ -1014,6 +1057,7 @@ impl Renderer {
         palette: &wgpu::Buffer,
         cells: &wgpu::Buffer,
         maxbuf: &wgpu::Buffer,
+        rowdata: &wgpu::Buffer,
     ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("shared"),
@@ -1025,12 +1069,13 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 3, resource: palette.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 4, resource: cells.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 5, resource: maxbuf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 6, resource: rowdata.as_entire_binding() },
             ],
         })
     }
 
     fn rebuild_bg0(&mut self) {
-        self.bg0 = Self::make_bg0(&self.device, &self.bgl0, &self.params_buf, &self.tables_buf, &self.levels_buf, &self.palette_buf, &self.cells_buf, &self.maxbuf);
+        self.bg0 = Self::make_bg0(&self.device, &self.bgl0, &self.params_buf, &self.tables_buf, &self.levels_buf, &self.palette_buf, &self.cells_buf, &self.maxbuf, &self.rowdata_buf);
     }
 
     /// Largest grid (texels) the device limits allow: the measure fields share one
@@ -1122,6 +1167,32 @@ impl Renderer {
         }
         self.queue.write_buffer(&self.levels_buf, 0, lb);
         self.uploaded_m = Some((md.m, cq, mb, spectral));
+    }
+
+    /// The row-table measures' values for the grid's rows: ZETA WAVE (one per texel row)
+    /// and GRH RESIDUE (one per texel row and residue class), from the number-theory
+    /// engine, rebuilt when the rows in view or their settings change.
+    fn ensure_rowdata(&mut self, input: &FrameInput<'_>, plan: &crate::layers::Plan) {
+        let on = |id: LayerId| plan.measures.iter().any(|d| d.id == id);
+        let l = input.layers;
+        let g = input.grid;
+        let zeta = on(LayerId::ZetaWave).then(|| (l.param("zetaMode").clamp(0, 2) as u32, l.param("zetaK").clamp(1, 100) as u32, l.param("zetaZero").clamp(1, 100) as u32));
+        let grh = (on(LayerId::GrhResidue) && input.modulus.m <= crate::layers::GRH_MAX_M).then_some(input.modulus.m);
+        if zeta.is_none() && grh.is_none() {
+            return;
+        }
+        let key: RowDataKey = (g.n0, g.sy.to_bits(), g.h, zeta, grh);
+        if self.rowdata_key == Some(key) {
+            return;
+        }
+        let data = row_data(&g, zeta, grh);
+        let bytes = bytemuck::cast_slice::<f32, u8>(&data);
+        if bytes.len() as u64 > self.rowdata_buf.size() {
+            self.rowdata_buf = buffer(&self.device, "row data", round_up(bytes.len() as u64, 4096), STORAGE_RW);
+            self.rebuild_bg0();
+        }
+        self.queue.write_buffer(&self.rowdata_buf, 0, bytes);
+        self.rowdata_key = Some(key);
     }
 
     fn ensure_palette(&mut self, pal: &Palette) {
@@ -1243,6 +1314,7 @@ impl Renderer {
         self.ensure_modulus(input.modulus, input.morph.map(|(b, _)| b), input.palette.scheme == Scheme::Spectral, input.style.phase, input.layers.is_active(LayerId::Primes));
         self.ensure_palette(input.palette);
         self.ensure_level_map(input.palette.level_map(input.modulus.m, input.style.offset));
+        self.ensure_rowdata(input, &plan);
         self.pass_params.clear();
 
         let n_measures = plan.measures.len().min(MAX_MEASURE_SLOTS as usize) as u32;
@@ -1438,6 +1510,9 @@ impl Renderer {
                     self.dispatch_scalar(enc, passes, pipe(count), [fb, a3, a3, a3], PassParams { slot: CELL_COUNT_SLOT, ..none });
                     self.dispatch_scalar(enc, passes, pipe(lookup), [fb, a3, a3, a3], PassParams { slot: CELL_COUNT_SLOT, ..none });
                 }
+                MeasureRun::RowTable { entry } => {
+                    self.dispatch_scalar(enc, passes, pipe(entry), [fb, a3, a3, a3], none);
+                }
                 MeasureRun::Motion { entry } => {
                     // a new frame reads the newest state and writes the next side; a
                     // repaint of the same frame reads the state before it again
@@ -1461,7 +1536,7 @@ impl Renderer {
             }
             // signed fields are normalized by their largest magnitude; a fixed-scale
             // (motion) field by 1
-            let flag = if matches!(run, MeasureRun::Motion { .. }) { 2 } else { def.signed_in(input.layers) as u32 };
+            let flag = if def.fixed_scale() { 2 } else { def.signed_in(input.layers) as u32 };
             self.dispatch_scalar(enc, passes, &self.pipe_reduce_max, [fb, a3, a3, a3], PassParams { slot, flag, ..none });
         }
 

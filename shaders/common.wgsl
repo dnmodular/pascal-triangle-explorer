@@ -68,6 +68,9 @@ struct Params {
 @group(0) @binding(3) var<storage, read> palette: array<u32>;  // 256 res colors, 256 ramp colors, 256 hues, 256 saturations
 @group(0) @binding(4) var<storage, read_write> cells: array<vec2<u32>>; // x = residue, y = packed (nu | mask << 8 | valid << 31)
 @group(0) @binding(5) var<storage, read_write> maxbuf: array<atomic<u32>>; // per-slot field maxima as f32 bits
+// the row-table measures' values for the rows in view (gpu::row_data): ZETA WAVE at [0, grid_h),
+// GRH RESIDUE at grid_h + j·m + r
+@group(0) @binding(6) var<storage, read> rowdata: array<f32>;
 
 const CELL_VALID: u32 = 0x80000000u;
 const MAX_FACTORS: u32 = 9u;     // distinct primes of a u32 modulus

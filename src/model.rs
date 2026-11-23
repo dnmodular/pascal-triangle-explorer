@@ -562,6 +562,57 @@ impl Model {
     }
 
     pub(crate) fn inspector_text(&self, n: u32, k: u32) -> String {
+        let mut text = self.inspector_core(n, k);
+        for line in self.riemann_lines(n, k) {
+            text.push('\n');
+            text.push_str(&line);
+        }
+        text
+    }
+
+    /// The Riemann maps' numbers at a cell, when they are on: ZETA WAVE's row value and
+    /// GRH RESIDUE's class count.
+    fn riemann_lines(&self, n: u32, k: u32) -> Vec<String> {
+        use pascal::numtheory as nt;
+        let mut out = Vec::new();
+        let l = &self.layers;
+        if l.is_active(LayerId::ZetaWave) && n >= 2 {
+            let kz = l.param("zetaK").clamp(1, 100) as usize;
+            let f = nt::explicit_psi(n as f64, kz);
+            let psi0 = nt::engine().psi0(n);
+            out.push(match psi0 {
+                Some(p) => format!("ζ wave, K = {kz}: ψ₀(n) = {p:.3}, the formula {f:.3}, residual {:+.3}", p - f),
+                None => format!("ζ wave, K = {kz}: the formula {f:.3} (ψ past row {})", group(nt::COMPUTE_CAP as u64)),
+            });
+            if l.param("zetaMode") == 2 {
+                let z = l.param("zetaZero").clamp(1, 100) as usize;
+                out.push(format!("zero {z} (γ = {:.6}) puts {:+.4} in ψ(n)", nt::ZETA_ZEROS[z - 1], -nt::zero_term(n as f64, nt::ZETA_ZEROS[z - 1])));
+            }
+        }
+        let md = &self.modulus;
+        if l.is_active(LayerId::GrhResidue) && n >= 2 && md.m > 1 {
+            let m = md.m;
+            let r = md.scaled(n, k);
+            if m > pascal::layers::GRH_MAX_M {
+                out.push(format!("GRH residue: m ≤ {} only", pascal::layers::GRH_MAX_M));
+            } else if math::gcd_u64(r as u64, m as u64) != 1 {
+                out.push(format!("GRH residue: class {r} shares a factor with {m}: no primes to share out"));
+            } else if n > nt::COMPUTE_CAP {
+                out.push(format!("GRH residue: rows up to {} only", group(nt::COMPUTE_CAP as u64)));
+            } else {
+                let mut e = nt::engine();
+                let count = e.primes_upto(n).iter().filter(|&&p| p % m == r).count();
+                let pi = e.pi(n).unwrap_or(0);
+                let ph = nt::phi(m as u64) as f64;
+                let scale = (n as f64).sqrt() * (n as f64 * m as f64).ln();
+                let dev = (count as f64 - pi as f64 / ph) / scale;
+                out.push(format!("GRH residue: π(n; {m}, {r}) = {count} of π(n) = {pi}, even share {:.1}: {:+.2}% of √n·ln(nm) = {scale:.1}", pi as f64 / ph, dev * 100.0));
+            }
+        }
+        out
+    }
+
+    fn inspector_core(&self, n: u32, k: u32) -> String {
         let md = &self.modulus;
         let mut lines = vec![format!("n = {n}, k = {k}")];
         match math::binom_exact(n, k) {
@@ -1153,5 +1204,24 @@ mod tests {
         assert_eq!(math::fraction_label(74, 10), "7.4");
         assert_eq!(math::fraction_label(10, 4), "2.5");
         assert_eq!(math::fraction_label(23, 3), "23/3");
+    }
+
+    #[test]
+    fn the_inspector_shows_the_riemann_maps() {
+        let mut md = Model::new();
+        md.set_m(10);
+        assert!(md.riemann_lines(100, 3).is_empty(), "off: nothing");
+        md.layers.set_active(LayerId::ZetaWave, true);
+        md.layers.set_active(LayerId::GrhResidue, true);
+        // C(100, 1) = 100 ≡ 0: a class sharing a factor; C(7, 1) = 7 ≡ 7 (mod 10)
+        let l = md.riemann_lines(100, 1);
+        assert!(l[0].starts_with("ζ wave, K = 30: ψ₀(n) = ") && l[1].contains("shares a factor"), "{l:?}");
+        let l = md.riemann_lines(7, 1);
+        // primes ≤ 7 that are ≡ 7 (mod 10): 7; π(7) = 4, φ(10) = 4: even share 1.0
+        assert!(l[1].starts_with("GRH residue: π(n; 10, 7) = 1 of π(n) = 4, even share 1.0"), "{l:?}");
+        md.layers.params.insert("zetaMode", 2);
+        md.layers.params.insert("zetaZero", 3);
+        assert!(md.riemann_lines(1000, 0).iter().any(|x| x.starts_with("zero 3 (γ = 25.010858)")));
+        assert!(md.inspector_text(1000, 0).contains("ζ wave"));
     }
 }

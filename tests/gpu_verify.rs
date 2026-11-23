@@ -871,6 +871,84 @@ fn zoomed_out_blurs_stay_upright() {
 }
 
 #[test]
+fn zeta_wave_and_grh_residue_match_the_engine() {
+    use pascal::numtheory::{self, engine};
+    let (_gpu, mut r) = device();
+    let pal = Palette::new(Scheme::CoolWarm);
+    // a deep, zoomed-out view (several rows per texel) and a shallow 1:1 one
+    let deep = {
+        let view = View { x0: -20_000.0, y0: 50_000.0, ppc: 0.05 };
+        GridSpec::new(&view, 400, 300, 1, 1 << 26)
+    };
+    let (_, shallow) = cell_grid(120);
+    for (gi, grid) in [shallow, deep].into_iter().enumerate() {
+        let rows: Vec<Option<u32>> = (0..grid.h).map(|j| pascal::gpu::grid_row(&grid, j)).collect();
+        // ZETA WAVE: every valid cell carries its row's value, for each mode
+        for (mode, k, zero) in [(0, 30, 1), (1, 30, 1), (1, 100, 1), (2, 30, 7)] {
+            let md = Modulus::new(7);
+            let mut layers = LayerState::default();
+            layers.set_active(LayerId::Value, false);
+            layers.set_active(LayerId::ZetaWave, true);
+            layers.params.insert("zetaMode", mode);
+            layers.params.insert("zetaK", k);
+            layers.params.insert("zetaZero", zero);
+            r.render_blocking(&frame(grid, &md, &pal, &layers));
+            let (cells, got) = (r.read_cells(), r.read_field(0));
+            let mut e = engine();
+            let mut checked = 0;
+            for j in 0..grid.h {
+                let want = rows[j as usize].and_then(|n| numtheory::zeta_wave(&mut e, n as i64, k as usize, mode as u32, zero as usize - 1)).unwrap_or(0.0) as f32;
+                for i in 0..grid.w {
+                    let idx = (j * grid.w + i) as usize;
+                    let valid = cells[idx][1] & 0x8000_0000 != 0;
+                    assert_eq!(got[idx], if valid { want } else { 0.0 }, "mode {mode} K {k} texel ({i},{j}) row {:?}", rows[j as usize]);
+                    checked += valid as usize;
+                }
+            }
+            assert!(checked > 1000);
+            // normalization: RAW by its max, the others signed by their largest magnitude
+            let mx = r.read_max()[0];
+            let want_mx = got.iter().map(|v| if mode == 0 { *v } else { v.abs() }).fold(0.0f32, f32::max);
+            assert_eq!(mx, want_mx, "mode {mode}");
+        }
+        // GRH RESIDUE: the cell's class's deviation times the gain, clamped, fixed scale
+        for m in [7u32, 10, 30, 1024] {
+            let md = Modulus::new(m);
+            let mut layers = LayerState::default();
+            layers.set_active(LayerId::Value, false);
+            layers.set_active(LayerId::GrhResidue, true);
+            layers.params.insert("grhGain", 50);
+            r.render_blocking(&frame(grid, &md, &pal, &layers));
+            let (cells, got) = (r.read_cells(), r.read_field(0));
+            let table = numtheory::grh_rows(&rows, m);
+            let mut lit = 0;
+            for j in 0..grid.h {
+                for i in 0..grid.w {
+                    let idx = (j * grid.w + i) as usize;
+                    let c = cells[idx];
+                    let want = if c[1] & 0x8000_0000 != 0 { (table[(j * m + c[0]) as usize] * 50.0).clamp(-1.0, 1.0) } else { 0.0 };
+                    assert_eq!(got[idx], want, "m {m} texel ({i},{j})");
+                    lit += (want != 0.0) as usize;
+                }
+            }
+            // (deep down almost no binomial is coprime to a composite m: C(n, k) is
+            // almost never odd there, so only the shallow grid and a prime must color)
+            if gi == 0 || m == 7 {
+                assert!(lit > 200, "m {m}: {lit} cells off neutral");
+            }
+            assert_eq!(r.read_max()[0], 1.0, "fixed scale");
+        }
+        // past the table's moduli: neutral
+        let md = Modulus::new(1031);
+        let mut layers = LayerState::default();
+        layers.set_active(LayerId::Value, false);
+        layers.set_active(LayerId::GrhResidue, true);
+        r.render_blocking(&frame(grid, &md, &pal, &layers));
+        assert!(r.read_field(0).iter().all(|&v| v == 0.0));
+    }
+}
+
+#[test]
 fn resolve_colors_match_palette_tables() {
     let (_gpu, mut r) = device();
     let rows = 60u32;

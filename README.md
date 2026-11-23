@@ -683,6 +683,7 @@ here matches one from the HTML version.
 
 ```
 src/math.rs      factorization, Montgomery constants, Granville tables, CPU closed form, additive DP
+src/numtheory.rs sieve to 10⁷, π, li, θ, ψ, μ, M, σ, φ, zeta zeros, explicit formula, RH fences
 src/palette.rs   the reference color tables
 src/view.rs      camera (f64) and the grid: texel ↔ (n, k), pixel → texel
 src/layers.rs    the layer registry: kind = value | measure | transform, params, run recipe
@@ -735,7 +736,8 @@ compiled once per element type.
 
 **Measures.** KUMMER, LUCAS, CRT, DLOG, P DIGIT, GRADIENT, DIST→0, MAGNITUDE,
 DENSITY, VARIANCE, RARITY, MOIRÉ, PRIMES, STRIPES, LAG DIFF and MAGNIFY, ported
-from the reference's `mapFieldRaw` with the same controls. How each relates to the
+from the reference's `mapFieldRaw` with the same controls, and the Riemann maps
+ZETA WAVE and GRH RESIDUE. How each relates to the
 reference's whole-triangle computation:
 
 * **Exact at any zoom** (closed form per cell): KUMMER, LUCAS, CRT, DLOG,
@@ -766,6 +768,30 @@ reference's whole-triangle computation:
   wrapped velocity holds still while the colors spin, and the walk's skip over a
   multiple of P shows as one frame of double speed. AVERAGE (spatial) smooths the
   motion into zones (`--layers magnify`).
+* **Riemann maps** (row tables): the CPU works out one value per texel row (and
+  per residue class) from the number-theory engine (`src/numtheory.rs`) for the
+  rows in view, once per view and setting, and the shader reads it (group 0,
+  binding 6). PNG exports render through the same pipeline.
+  * **ZETA WAVE** colors row n by Riemann's explicit formula with the first K
+    (1–100) zeta zeros: ψ(n) ≈ n − Σ 2√n·(½cos(γ ln n) + γ sin(γ ln n))/(¼ + γ²) −
+    ln 2π − ½ ln(1 − n⁻²), each term a zero ½ ± iγ and its conjugate. *Raw* is that
+    value (≈ n: a ramp, normalized by the largest in view); *residual* is the true
+    prime staircase minus it, signed; *spectrum* is zero k's own wave, signed. The
+    staircase is ψ₀(n) = ψ(n) − ½Λ(n), halfway up a jump at a prime power, which is
+    the value the formula converges to there (with ψ(n) the residual keeps a ½ ln p
+    spike at every prime power however many zeros are used). Over rows 2–20,000 the
+    residual's RMS falls from 20.6 (K = 1) to 13.8 (K = 10) and 7.3 (K = 100). The
+    zeros are mpmath's (`zetazero`, each a zero of the Riemann–Siegel Z function to
+    10⁻²³); the residual reaches row 10⁷.
+  * **GRH RESIDUE** (pairs with a sweep): for the cell's row n and the class r of
+    its residue mod m, (π(n; m, r) − π(n)/φ(m)) / (√n·ln(n·m)): how far the primes
+    ≡ r (mod m) up to n are from their even share, against the GRH error scale.
+    Classes sharing a factor with m (zeros among them) stay neutral. The deviations
+    are small (about 1% of the scale over rows to 20,000), so *gain* multiplies
+    them (default ×64) on a fixed scale. Moduli up to 1024, rows up to 10⁷.
+    Deep in the triangle nearly every binomial shares a factor with a composite m
+    (C(n, k) is almost never odd), so there the map is mostly neutral.
+  The cell inspector shows both maps' numbers.
 
 The triangle here has no bottom row, so near the reference's last rows (where
 its chains and lags run off the edge) the values legitimately differ.
@@ -777,7 +803,8 @@ Recipes: `Pointwise`, `Blurred` (then N hex blurs), `MultiBlur` (up to three
 auxiliary fields blurred, then combined), `Relax` (iterated relaxation
 dispatches), `Histogram` (atomic residue counts, then a lookup) and `Motion` (one pass reading the
 per-texel state of the frames before and, on a new frame, writing the state after;
-fixed scale). Anything
+fixed scale) and `RowTable` (one pass reading the CPU's per-row table, see the
+Riemann maps). Anything
 loop-derived (powers of `p`, per-direction steps, prime pairs) is computed on
 the CPU by the entry's `derive` function and read from `P.dparams[DSLOT_<ID>]`
 (the constant is generated from the registry). Every shader loop has a constant

@@ -33,6 +33,8 @@ pub enum LayerId {
     Stripes,
     LagDiff,
     Magnify,
+    ZetaWave,
+    GrhResidue,
     Average,
     BandPass,
     Afterimage,
@@ -76,13 +78,17 @@ pub enum MeasureRun {
     /// (buf_b, read) and, on a new frame, writes the state after it (buf_c). Fixed
     /// scale: the field is already in −1..1 (or 0..1), so its gain is not normalized away.
     Motion { entry: &'static str },
+    /// One pass that reads the renderer's row table (`rowdata`), which the CPU builds
+    /// from the number-theory engine for the rows in view (see `gpu::Renderer`): one
+    /// value per texel row, then (GRH RESIDUE) one per row and residue class.
+    RowTable { entry: &'static str },
 }
 
 impl MeasureRun {
     /// Every compute entry point the recipe dispatches.
     pub fn entries(&self) -> Vec<&'static str> {
         match *self {
-            MeasureRun::Pointwise { entry } | MeasureRun::Blurred { entry, .. } | MeasureRun::Motion { entry } => vec![entry],
+            MeasureRun::Pointwise { entry } | MeasureRun::Blurred { entry, .. } | MeasureRun::Motion { entry } | MeasureRun::RowTable { entry } => vec![entry],
             MeasureRun::MultiBlur { init, combine, .. } => vec![init, combine],
             MeasureRun::Relax { init, step, finish, .. } => vec![init, step, finish],
             MeasureRun::Histogram { count, lookup } => vec![count, lookup],
@@ -133,6 +139,13 @@ fn derive_lucas(s: &LayerState, md: &Modulus) -> [u32; 4] {
 fn derive_padic(s: &LayerState, md: &Modulus) -> [u32; 4] {
     let j = s.param("padicDigit").max(0) as u32;
     [pow_or_zero(md.p, j), j, 0, 0]
+}
+
+/// Moduli GRH RESIDUE draws (its row table holds a value per row and class).
+pub const GRH_MAX_M: u32 = 1024;
+
+fn derive_grh(s: &LayerState, md: &Modulus) -> [u32; 4] {
+    [(s.param("grhGain").max(1) as f32).to_bits(), u32::from(md.m <= GRH_MAX_M), 0, 0]
 }
 
 /// Lattice step (rows, columns) of a scan direction choice: ╲ (n+1, k), ╱ (n+1, k+1), — (n, k+1).
@@ -389,6 +402,34 @@ pub const REGISTRY: &[LayerDef] = &[
         sweep: true,
     },
     LayerDef {
+        id: LayerId::ZetaWave,
+        label: "ZETA WAVE",
+        kind: Kind::Measure,
+        desc: "Riemann's explicit formula, row by row: ψ(n) ≈ n − Σ over the first K zeta zeros ½ ± iγ of 2√n·(½cos(γ ln n) + γ sin(γ ln n))/(¼ + γ²) − ln 2π − ½ ln(1 − n⁻²). RAW is that sum (≈ n, a ramp down the triangle); RESIDUAL the true prime staircase ψ₀(n) (Σ ln p over the prime powers p^k ≤ n, half a step at a prime power) minus it, which shrinks as K grows (rows up to 10⁷); SPECTRUM zero k's own wave, −2√n·(…)/(¼ + γₖ²). Every cell of a row has the row's value.",
+        params: &[
+            ParamDef { key: "zetaMode", label: "show", min: 0, max: 2, default: 1, choices: &["raw", "residual", "spectrum"] },
+            ParamDef { key: "zetaK", label: "zeros K", min: 1, max: 100, default: 30, choices: &[] },
+            ParamDef { key: "zetaZero", label: "zero k", min: 1, max: 100, default: 1, choices: &[] },
+        ],
+        run: Some(MeasureRun::RowTable { entry: "measure_zeta" }),
+        derive: None,
+        dslot: 0,
+        signed: true,
+        sweep: false,
+    },
+    LayerDef {
+        id: LayerId::GrhResidue,
+        label: "GRH RESIDUE",
+        kind: Kind::Measure,
+        desc: "Primes in the cell's residue class: for row n and the class r of the cell's residue mod m, how far π(n; m, r), the primes ≤ n that are ≡ r (mod m), is from the even share π(n)/φ(m), over the GRH error scale √n·ln(n·m). Classes not coprime to m (and zeros) are neutral. The deviations are small, about 1% of the scale, so GAIN multiplies them (×64: the scale's 1/64 is full color). Diverging schemes read best; under a sweep the primes spread evenly over the classes of each new m. Moduli up to 1024, rows up to 10⁷; a fraction P/Q uses P and the class the cell shows.",
+        params: &[ParamDef { key: "grhGain", label: "gain ×", min: 1, max: 1000, default: 64, choices: &[] }],
+        run: Some(MeasureRun::RowTable { entry: "measure_grh" }),
+        derive: Some(derive_grh),
+        dslot: 6,
+        signed: true,
+        sweep: false,
+    },
+    LayerDef {
         id: LayerId::Average,
         label: "AVERAGE",
         kind: Kind::Transform,
@@ -438,8 +479,16 @@ impl LayerDef {
     pub fn signed_in(&self, s: &LayerState) -> bool {
         match self.id {
             LayerId::Magnify => s.param("magDisplay") == 0,
+            // RAW is the formula's value (≈ n); RESIDUAL and SPECTRUM swing about 0
+            LayerId::ZetaWave => s.param("zetaMode") != 0,
             _ => self.signed,
         }
+    }
+
+    /// The field is on a fixed scale (already in −1..1 or 0..1), not normalized by its
+    /// largest value, so its gain means what it says.
+    pub fn fixed_scale(&self) -> bool {
+        matches!(self.run, Some(MeasureRun::Motion { .. })) || self.id == LayerId::GrhResidue
     }
 }
 
