@@ -221,7 +221,8 @@ fn main() {
     }
     if let Some(text) = m_text {
         if !model.goto_text(&text) {
-            model.set_m(7);
+            eprintln!("Invalid modulus {text:?}. Use a positive number or fraction.");
+            std::process::exit(2);
         }
     }
     model.apply_link();
@@ -346,7 +347,7 @@ impl ApplicationHandler for App {
         if self.gfx.is_some() {
             return;
         }
-        let attrs = Window::default_attributes().with_title("Pascal sieve").with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0));
+        let attrs = Window::default_attributes().with_title("Pascal explorer").with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0));
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
         let instance = wgpu::Instance::new(instance_descriptor(Some(window.clone())));
         let surface = instance.create_surface(window.clone()).expect("surface");
@@ -508,13 +509,10 @@ impl App {
             if !model.fullscreen {
                 // ---- left panel ----
                 egui::Panel::left("panel").exact_size(PANEL_W).resizable(false).show(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        ui.set_max_width(PANEL_W - 24.0);
-                        panel_ui(ui, model, canvas_px, frame_ms);
-                    });
+                    panel_ui(ui, model, canvas_px);
                 });
 
-                // ---- sweep bar under the canvas: fixed height, fixed slots ----
+                // ---- sweep bar under the canvas: fixed height, horizontal scrolling ----
                 let bar_fill = ui.visuals().panel_fill;
                 egui::Panel::bottom("sweep")
                     .exact_size(SWEEP_BAR_H)
@@ -720,6 +718,7 @@ fn setup_style(ctx: &egui::Context) {
         for w in [&mut s.visuals.widgets.noninteractive, &mut s.visuals.widgets.inactive, &mut s.visuals.widgets.hovered, &mut s.visuals.widgets.active, &mut s.visuals.widgets.open] {
             w.corner_radius = egui::CornerRadius::same(2);
         }
+        s.visuals.weak_text_alpha = 0.84;
         s.visuals.slider_trailing_fill = false;
     });
 }

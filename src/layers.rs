@@ -628,9 +628,8 @@ impl LayerState {
 
     /// Which of the three presets the current state is, if any.
     pub fn preset(&self) -> Option<Preset> {
-        let mut a = self.active.clone();
-        a.sort_by_key(|id| REGISTRY.iter().position(|d| d.id == *id));
-        match (a.as_slice(), self.value_style, self.color_mode) {
+        // Every preset has exactly one layer, so order never matters.
+        match (self.active.as_slice(), self.value_style, self.color_mode) {
             ([LayerId::Value], ValueStyle::Residue, _) => Some(Preset::Residue),
             ([LayerId::Value], ValueStyle::Mask, _) => Some(Preset::Mask),
             ([LayerId::Kummer], _, FieldColorMode::MathRamp) => Some(Preset::Valuation),

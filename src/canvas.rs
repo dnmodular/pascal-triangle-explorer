@@ -48,10 +48,10 @@ pub(crate) fn canvas_interaction(ui: &mut egui::Ui, model: &mut Model, response:
     model.dragging = response.dragged();
     // A click on a cell pins its row for the wave overlay; a click on the pinned row (or
     // Esc) releases it. A double click (fit) restores the pin from before its first click.
-    if handle && response.double_clicked() {
+    if handle && model.wave.visible() && response.double_clicked() {
         model.pinned_row = model.pin_before_click;
         model.wave_select = model.select_before_click;
-    } else if handle && response.clicked() {
+    } else if handle && model.wave.visible() && response.clicked() {
         model.pin_before_click = model.pinned_row;
         model.select_before_click = model.wave_select;
         if matches!(model.wave_select, WaveSelect::PickStart | WaveSelect::PickEnd(_)) {
@@ -256,6 +256,9 @@ pub(crate) fn status_bar(ui: &mut egui::Ui, model: &Model, gpu_ms: Option<f32>, 
 /// The "modular wave" overlay, drawn last so it sits on top of the canvas. The state is
 /// advanced once per frame (egui may run the UI closure twice); drawing happens every pass.
 pub(crate) fn wave_overlay(ui: &mut egui::Ui, model: &mut Model, rect: Rect, ppp: f32, dt: f32, handle: bool) {
+    if !model.wave.visible() && model.wave.fade() == 0.0 {
+        return;
+    }
     // the canvas in whole pixels, as the GPU and the fits use it (rect × ppp is
     // fractional at fractional scale factors)
     let (cw, ch) = model.canvas;

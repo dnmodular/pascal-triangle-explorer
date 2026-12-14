@@ -6,7 +6,23 @@ Granville's theorem for prime powers, the Chinese remainder theorem for
 composites — so there is no row-by-row dependency, no triangle buffer, and the
 view can pan and zoom to rows in the hundreds of millions at interactive rates.
 
-![mod 8 in the app](docs/screenshot.png)
+## First look
+
+Start with **Explore**. Enter 2 for the repeating triangle, then try 6 and 7
+at the same zoom to compare a composite with a prime. Drag to pan, scroll
+to zoom, and hover to read a cell. **F** fits the triangle again. **Space**
+plays the sweep. Editing the modulus pauses playback.
+
+* **Explore** holds the view, color presets and palette. The color key shows remainders for whole moduli, sampling up to 12 colors. Hover for exact values. Expand **Row linking
+  and sampling** for automatic row counts and supersampling.
+* **Layers** searches names and descriptions. Filtering leaves the current
+  image intact. A color preset in Explore replaces the active layer stack.
+* **Tools** adds a row wave (**W**), a 3D stack, or number theory gauges.
+  Both overlays start off. Expand **Number theory · RH fences** to record
+  readings while this panel is visible.
+* **Export** saves the canvas as PNG or a supported triangle as SVG.
+
+![Pascal explorer](docs/screenshot.png)
 
 The look, palettes, controls and keys follow `reference/pascal-core.html`; the
 layer stack (measures blended into a field, transforms on top, two field color
@@ -149,7 +165,7 @@ driver works: `sudo apt install mesa-vulkan-drivers` (lavapipe) and run
 | **↑ / ↓** | rows to fit +1 / −1, then fit (with rows following m: the next / previous modulus) |
 | **Shift** | ×10 for any of the above |
 | hover | inspector: *n*, *k*, `C(n,k)`, `C mod m`, ν_p for each prime factor, the Lucas digit product |
-| click a cell | pin its row for the wave overlay (click the row again, or **Esc**, to release) |
+| click a cell with the wave on | pin its row for the wave overlay (click the row again, or **Esc**, to release) |
 | **W** | show / hide the wave overlay (it fades) |
 | **F11** | fullscreen: the canvas alone, panel, bars and buttons hidden; **Esc** returns |
 | tetra tile | open the 3D tetra stack (drag orbit, right/shift-drag pan, wheel zoom, double-click reset, **G** spacing, **Esc** back) |
@@ -226,7 +242,7 @@ reconstruction does not contain, so there was nothing to port.
 
 ## Modular wave
 
-A translucent square in a corner of the canvas (top right by default; the View
+A translucent square in a corner of the canvas (top right by default; the Tools
 section of the panel moves it, sets the scroll, turns the fill off) plays one row
 of the triangle as a green wave, the tetra stack's wire color:
 
@@ -349,7 +365,7 @@ voids run through the solid as tunnels.
   The rhombic and sphere cells fit the equilateral shape in true spacing (elsewhere
   the slices don't sit in each other's hollows; the panel says so). The flat views
   keep their boxes, and the preview tile its wire cubes.
-* **Entry and exit.** A live preview tile sits in a bottom corner of the 2D canvas,
+* **Entry and exit.** An optional live preview tile sits in a bottom corner of the 2D canvas,
   in the wave box's style (the corner the wave doesn't use). It turns slowly at about
   30 frames a second, as a green wireframe. Hover it and the palette colors run down
   it from the apex to the base in about a third of a second (ease-out, so it snaps
@@ -501,9 +517,9 @@ changes; colors are looked up while drawing.
 ## Sweep
 
 The sweep bar under the canvas plays the modulus through a range, ported from the reference's
-MODULUS SWEEP group (`playBounds`, `nextModInDir`, `buildSeqMods`). Every control
-sits in a fixed-width slot and the explanations are tooltips, so nothing moves
-while the modulus or the mode changes:
+MODULUS SWEEP group (`playBounds`, `nextModInDir`, `buildSeqMods`). The range stays
+beside the mode picker. Scroll horizontally in narrow windows to reach additional
+options.
 
 * **Transport:** jump to the range start, play reverse, play / pause, play forward,
   step back and forward one frame. Steps and typed or slider values always snap to
@@ -627,7 +643,7 @@ while the modulus or the mode changes:
   modulus to start from, so those frames draw the exact residue. What shows there:
   μ = P/Q < 1 has P's holes, and its residue Q·C mod P depends only on Q mod P (3/4
   colors as mod 3, 10/11 as mod 10).
-* **RH fences** (panel): three gauges at n, the sweep's modulus (a fraction's
+* **RH fences** (Tools → Number theory): three gauges at n, the sweep's modulus (a fraction's
   whole part) or the hovered row, each the reading over its bound as a bar, with
   the numbers below and the session's worst reading of each (*reset the log*
   forgets it):
