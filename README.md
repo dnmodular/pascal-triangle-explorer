@@ -28,6 +28,37 @@ The look, palettes, controls and keys follow `reference/pascal-core.html`; the
 layer stack (measures blended into a field, transforms on top, two field color
 modes) follows the `MAP_MODES` registry of `reference/pascal.html`.
 
+## Proofs
+
+Open **Proofs → Defects** and step from 5 to 6 to 7. The two primes produce
+blank defect maps. The composite breaks the checkerboard in two different ways.
+Try 45 to see both.
+
+![Defect map for the sum matrix at N = 45](docs/defects.png)
+
+The experiment has its own integer N from 3 through 1024. Opening it pauses
+the triangle sweep and preserves your view. Space starts or stops playback.
+Use ← and → for single steps. Drag to pan, scroll to zoom and double-click
+to fit a matrix. Save matrix PNG writes one pixel per cell to the folder
+chosen under Export. The Export tab itself still targets the triangle.
+
+* **Tiling** uses the [Rousseau and Rousseau preprint](https://arxiv.org/abs/2609.08343v2),
+  Definition 2.1 and Theorem 2.3. For i ≥ j, A = C(i,j) and B = C(N−1−j,N−1−i).
+  Mirror across the main diagonal. Choose S = A+B or W = A−B modulo N.
+  Light cells are nonzero. Hover to inspect both source positions.
+* **Defects** compares each cell with the prime pattern. S should be nonzero
+  at even i+j and W at odd i+j. Coral marks unexpected nonzeros, turquoise
+  marks unexpected zeros. Counts cover the entire square, including reflections.
+* **Lucas** follows S at i = N−2−j for 0 ≤ j < floor(N/2). The sum modulo N
+  equals (L_N−1) mod N. Compare 701, 705 and 709. At 705, 79 nonzero terms
+  cancel. Hover over the bottom strip to locate each term in the square.
+* **Erdős** illustrates [Somani’s solution to problem 397](https://www.erdosproblems.com/397).
+  Set N to 709 and play to vary a from 2 through 64. With B(t) = C(2t,t)
+  and c = 8a²+8a+1 the two paths represent
+  B(a) B(2a+2) B(c) = B(a+1) B(2a) B(c+1).
+  The identity is exact. The diagram independently evaluates each product
+  modulo N, so the displayed comparison is a finite check.
+
 ## Download and run
 
 Ready-to-run builds for Windows, macOS and Linux are made by GitHub Actions on every

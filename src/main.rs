@@ -23,6 +23,7 @@ use winit::window::{Window, WindowId};
 mod canvas;
 mod model;
 mod panel;
+mod proofs;
 mod sweep_bar;
 mod tetra_ui;
 mod widgets;
@@ -464,7 +465,9 @@ impl App {
         let real_dt = self.last_frame.map_or(1.0 / 60.0, |t| now.duration_since(t).as_secs_f32().min(0.25));
         let dt = if self.continuous { real_dt } else { 1.0 / 60.0 };
         self.last_frame = Some(now);
-        self.model.advance_offset(dt);
+        if self.model.tab != PanelTab::Proofs {
+            self.model.advance_offset(dt);
+        }
         // the tile spins on its own ~30 fps timer, not continuous frames: real time
         self.model.tetra.advance(if self.model.tetra.spinning() { real_dt.min(0.1) } else { dt });
         // the tetra stack's pick from an earlier frame
@@ -511,6 +514,12 @@ impl App {
                 egui::Panel::left("panel").exact_size(PANEL_W).resizable(false).show(ui, |ui| {
                     panel_ui(ui, model, canvas_px);
                 });
+
+                if model.tab == PanelTab::Proofs {
+                    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(CANVAS_BG))
+                        .show(ui, |ui| model.proofs.draw(ui));
+                    return;
+                }
 
                 // ---- sweep bar under the canvas: fixed height, horizontal scrolling ----
                 let bar_fill = ui.visuals().panel_fill;
@@ -686,13 +695,13 @@ impl App {
 
         self.frame_ms = t0.elapsed().as_secs_f32() * 1000.0;
         let delay = viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay).unwrap_or(std::time::Duration::MAX);
-        self.continuous = delay.is_zero() || model.sweep.playing || self.tween_t0.is_some() || !self.canvas_current || model.offset_playing || (!model.tetra.open && model.wave.is_animating()) || gfx.tetra.pick_in_flight() || model.tetra.filling();
+        self.continuous = delay.is_zero() || model.sweep.playing || self.tween_t0.is_some() || !self.canvas_current || (model.tab != PanelTab::Proofs && (model.offset_playing || (!model.tetra.open && model.wave.is_animating()))) || gfx.tetra.pick_in_flight() || model.tetra.filling();
         if self.continuous {
             gfx.window.request_redraw();
             self.repaint_at = None;
         } else {
             // the preview tile turns at about 30 frames a second
-            let delay = if model.tetra.spinning() { delay.min(std::time::Duration::from_millis(33)) } else { delay };
+            let delay = if model.tab != PanelTab::Proofs && model.tetra.spinning() { delay.min(std::time::Duration::from_millis(33)) } else { delay };
             self.repaint_at = Instant::now().checked_add(delay);
         }
     }

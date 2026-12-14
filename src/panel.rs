@@ -7,6 +7,7 @@ pub(crate) enum PanelTab {
     Explore,
     Layers,
     Tools,
+    Proofs,
     Export,
 }
 
@@ -23,18 +24,25 @@ pub(crate) fn panel_ui(ui: &mut egui::Ui, model: &mut Model, canvas_px: (u32, u3
         });
     });
     ui.horizontal(|ui| {
-        ui.spacing_mut().button_padding.x = 5.0;
+        ui.spacing_mut().button_padding.x = 3.0;
         ui.selectable_value(&mut model.tab, PanelTab::Explore, "Explore");
         ui.selectable_value(&mut model.tab, PanelTab::Layers, "Layers");
         ui.selectable_value(&mut model.tab, PanelTab::Tools, "Tools");
+        if ui.selectable_value(&mut model.tab, PanelTab::Proofs, "Proofs").clicked() {
+            model.sweep.playing = false;
+        }
         ui.selectable_value(&mut model.tab, PanelTab::Export, "Export");
     });
+    if model.tab != PanelTab::Proofs {
+        model.proofs.pause();
+    }
     model.offset_editing = false;
     egui::ScrollArea::vertical().id_salt(model.tab).auto_shrink([false, false]).show(ui, |ui| {
         match model.tab {
             PanelTab::Explore => explore(ui, model, canvas_px),
             PanelTab::Layers => layers(ui, model),
             PanelTab::Tools => tools(ui, model),
+            PanelTab::Proofs => model.proofs.controls(ui, &model.export_dir),
             PanelTab::Export => export_panel(ui, model, canvas_px),
         }
     });
