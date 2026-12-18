@@ -153,10 +153,16 @@ pub(crate) fn seq_picker(ui: &mut egui::Ui, sw: &mut pascal::sweep::Sweep, id: &
     }
 }
 
-/// The sweep controls as a two-row bar under the canvas. Every control sits in a
-/// fixed-width slot and explanatory text lives in tooltips, so nothing reflows while
-/// the modulus or the mode changes.
+/// Keep the range before variable mode options. Narrow windows can scroll sideways.
 pub(crate) fn sweep_bar(ui: &mut egui::Ui, model: &mut Model) {
+    let width = ui.available_width();
+    egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
+        ui.set_max_width(width);
+        sweep_controls(ui, model);
+    });
+}
+
+fn sweep_controls(ui: &mut egui::Ui, model: &mut Model) {
     let sw = &mut model.sweep;
     let mut action: Option<i32> = None; // Some(0) = jump to start, Some(n) = step n frames
     let before = (sw.mode, sw.prime_order, sw.seq, sw.step, sw.knobs(), sw.start, sw.end, sw.decimals, sw.morph, sw.super_primes, sw.all_order, sw.kin_order);
@@ -199,8 +205,13 @@ pub(crate) fn sweep_bar(ui: &mut egui::Ui, model: &mut Model) {
             })
             .response
             .on_hover_text(sw.mode.note());
-        // the mode's own options, in a slot of constant width
-        slot(ui, 340.0, |ui| match sw.mode {
+        bar_sep(ui);
+        weak(ui, "range");
+        bar_drag(ui, 70.0, &mut sw.start, 0..=MOD_CAP, 1.0);
+        weak(ui, "to");
+        bar_drag(ui, 70.0, &mut sw.end, 1..=MOD_CAP, 1.0);
+        bar_sep(ui);
+        match sw.mode {
             ModMode::Prime => {
                 egui::ComboBox::from_id_salt("primeorder").width(150.0).selected_text(sw.prime_order.label()).show_ui(ui, |ui| {
                     for o in PrimeOrder::ALL {
@@ -221,12 +232,7 @@ pub(crate) fn sweep_bar(ui: &mut egui::Ui, model: &mut Model) {
             }
             ModMode::All => fraction_controls(ui, sw, false),
             _ => {}
-        });
-        bar_sep(ui);
-        weak(ui, "range");
-        bar_drag(ui, 70.0, &mut sw.start, 0..=MOD_CAP, 1.0);
-        weak(ui, "to");
-        bar_drag(ui, 70.0, &mut sw.end, 1..=MOD_CAP, 1.0);
+        }
     });
 
     // ---- row 2: frame speed · loop · tween · what the range visits ----

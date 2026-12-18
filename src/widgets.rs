@@ -56,18 +56,6 @@ pub(crate) fn sub(n: u32) -> String {
     n.to_string().chars().map(|c| SUB[c as usize - '0' as usize]).collect()
 }
 
-/// A child area of exactly `w` points wide, so its contents can change (a combo box
-/// appearing, a number growing) without moving anything after it.
-pub(crate) fn slot<R>(ui: &mut egui::Ui, w: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let h = ui.spacing().interact_size.y;
-    ui.allocate_ui_with_layout(Vec2::new(w, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.set_min_size(Vec2::new(w, h));
-        ui.set_max_width(w);
-        add(ui)
-    })
-    .inner
-}
-
 /// A label in the weak text color (a caption beside a control).
 pub(crate) fn weak(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
     ui.label(egui::RichText::new(text).color(ui.visuals().weak_text_color()))

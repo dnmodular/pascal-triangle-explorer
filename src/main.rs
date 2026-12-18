@@ -23,6 +23,8 @@ use winit::window::{Window, WindowId};
 mod canvas;
 mod model;
 mod panel;
+mod proofs;
+mod range;
 mod sweep_bar;
 mod tetra_ui;
 mod widgets;
@@ -221,7 +223,8 @@ fn main() {
     }
     if let Some(text) = m_text {
         if !model.goto_text(&text) {
-            model.set_m(7);
+            eprintln!("Invalid modulus {text:?}. Use a positive number or fraction.");
+            std::process::exit(2);
         }
     }
     model.apply_link();
@@ -346,7 +349,7 @@ impl ApplicationHandler for App {
         if self.gfx.is_some() {
             return;
         }
-        let attrs = Window::default_attributes().with_title("Pascal sieve").with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0));
+        let attrs = Window::default_attributes().with_title("Pascal explorer").with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0));
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
         let instance = wgpu::Instance::new(instance_descriptor(Some(window.clone())));
         let surface = instance.create_surface(window.clone()).expect("surface");
@@ -463,7 +466,9 @@ impl App {
         let real_dt = self.last_frame.map_or(1.0 / 60.0, |t| now.duration_since(t).as_secs_f32().min(0.25));
         let dt = if self.continuous { real_dt } else { 1.0 / 60.0 };
         self.last_frame = Some(now);
-        self.model.advance_offset(dt);
+        if !self.model.tab.independent() {
+            self.model.advance_offset(dt);
+        }
         // the tile spins on its own ~30 fps timer, not continuous frames: real time
         self.model.tetra.advance(if self.model.tetra.spinning() { real_dt.min(0.1) } else { dt });
         // the tetra stack's pick from an earlier frame
@@ -508,13 +513,21 @@ impl App {
             if !model.fullscreen {
                 // ---- left panel ----
                 egui::Panel::left("panel").exact_size(PANEL_W).resizable(false).show(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        ui.set_max_width(PANEL_W - 24.0);
-                        panel_ui(ui, model, canvas_px, frame_ms);
-                    });
+                    panel_ui(ui, model, canvas_px);
                 });
 
-                // ---- sweep bar under the canvas: fixed height, fixed slots ----
+                if model.tab == PanelTab::Range {
+                    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(CANVAS_BG))
+                        .show(ui, |ui| model.range.draw(ui));
+                    return;
+                }
+                if model.tab == PanelTab::Proofs {
+                    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(CANVAS_BG))
+                        .show(ui, |ui| model.proofs.draw(ui));
+                    return;
+                }
+
+                // ---- sweep bar under the canvas: fixed height, horizontal scrolling ----
                 let bar_fill = ui.visuals().panel_fill;
                 egui::Panel::bottom("sweep")
                     .exact_size(SWEEP_BAR_H)
@@ -688,13 +701,13 @@ impl App {
 
         self.frame_ms = t0.elapsed().as_secs_f32() * 1000.0;
         let delay = viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay).unwrap_or(std::time::Duration::MAX);
-        self.continuous = delay.is_zero() || model.sweep.playing || self.tween_t0.is_some() || !self.canvas_current || model.offset_playing || (!model.tetra.open && model.wave.is_animating()) || gfx.tetra.pick_in_flight() || model.tetra.filling();
+        self.continuous = delay.is_zero() || model.sweep.playing || self.tween_t0.is_some() || !self.canvas_current || (!model.tab.independent() && (model.offset_playing || (!model.tetra.open && model.wave.is_animating()))) || gfx.tetra.pick_in_flight() || model.tetra.filling();
         if self.continuous {
             gfx.window.request_redraw();
             self.repaint_at = None;
         } else {
             // the preview tile turns at about 30 frames a second
-            let delay = if model.tetra.spinning() { delay.min(std::time::Duration::from_millis(33)) } else { delay };
+            let delay = if !model.tab.independent() && model.tetra.spinning() { delay.min(std::time::Duration::from_millis(33)) } else { delay };
             self.repaint_at = Instant::now().checked_add(delay);
         }
     }
@@ -720,6 +733,7 @@ fn setup_style(ctx: &egui::Context) {
         for w in [&mut s.visuals.widgets.noninteractive, &mut s.visuals.widgets.inactive, &mut s.visuals.widgets.hovered, &mut s.visuals.widgets.active, &mut s.visuals.widgets.open] {
             w.corner_radius = egui::CornerRadius::same(2);
         }
+        s.visuals.weak_text_alpha = 0.84;
         s.visuals.slider_trailing_fill = false;
     });
 }

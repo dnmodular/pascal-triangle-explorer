@@ -6,11 +6,114 @@ Granville's theorem for prime powers, the Chinese remainder theorem for
 composites — so there is no row-by-row dependency, no triangle buffer, and the
 view can pan and zoom to rows in the hundreds of millions at interactive rates.
 
-![mod 8 in the app](docs/screenshot.png)
+## First look
+
+Start with **Explore**. Enter 2 for the repeating triangle, then try 6 and 7
+at the same zoom to compare a composite with a prime. Drag to pan, scroll
+to zoom, and hover to read a cell. **F** fits the triangle again. **Space**
+plays the sweep. Editing the modulus pauses playback.
+
+* **Explore** holds the view, color presets and palette. The color key shows remainders for whole moduli, sampling up to 12 colors. Hover for exact values. Expand **Row linking
+  and sampling** for automatic row counts and supersampling.
+* **Range** combines consecutive moduli and lets you inspect differences across depth.
+* **Layers** searches names and descriptions. Filtering leaves the current
+  image intact. A color preset in Explore replaces the active layer stack.
+* **Tools** adds a row wave (**W**), a 3D stack, or number theory gauges.
+  Both overlays start off. Expand **Number theory · RH fences** to record
+  readings while this panel is visible.
+* **Export** saves the canvas as PNG or a supported triangle as SVG.
+
+![Pascal explorer](docs/screenshot.png)
 
 The look, palettes, controls and keys follow `reference/pascal-core.html`; the
 layer stack (measures blended into a field, transforms on top, two field color
 modes) follows the `MAP_MODES` registry of `reference/pascal.html`.
+
+## Range
+
+Open **Range → Resonance**. Leave the moduli at 2 through 65 and the row count
+at 128. From left to right these are depth 0, depth 1 and depth 1 with
+**Average first** set to 8. The middle image is the starting view.
+
+![Resonance of raw phases, adjacent differences and differences after local averaging](docs/range.png)
+
+Click any triangle cell to follow it through the moduli and difference depths.
+Hover for values, drag to pan, scroll to zoom and double-click to fit.
+Space starts or pauses playback. The arrows step the selected animation.
+Slide translates the entire interval. Start and End move one boundary.
+Depth cycles through the available difference orders. The range runs independently
+of Explore and pauses that sweep when opened.
+
+### What the colors measure
+
+At each cell C = binomial(n,k), the starting phase is (C mod m)/m in turns.
+Depth 1 subtracts the next phase from the current one and wraps modulo one.
+Depth d repeats this d times. With no averaging the result is the fractional
+part of C times d! divided by m(m+1)…(m+d). Each difference consumes one
+sample, so 64 moduli give 63 first differences.
+
+* **Interference** colors the first available phase. Set the start to 10 and
+  depth to 1 to see the phase of C modulo 110. Slide to see the next pair.
+* **Resonance** averages the phase vectors across all valid starting moduli.
+  Hue gives direction. Brightness scales with the square root of magnitude.
+  Opposite vectors cancel. A dark area can reflect many different arrangements.
+* **Zeros**, **Dwell** and **Reversals** are three exposures. They show the
+  frequency of zero phase, time within a circular distance of a target, and
+  the fraction of consecutive shortest moves that change direction.
+  Zero moves, half turns and cancelled phases break a run. An empty run
+  displays zero. These views use the Inferno palette with square-root scaling.
+* **Average first** replaces each sliding window of up to 64 phases with its
+  circular mean before differencing. The smallest contributing mean magnitude
+  weights each difference in Interference, Resonance and the slice. A cancelled
+  window has no direction and contributes zero to the vector sum. For Zeros
+  and Dwell it counts as a miss. Set the window to 1 to disable this step.
+* **4D slice** samples row n, column k, starting modulus m and depth d.
+  Each coordinate equals Start + Across × x + Down × y for x and y from
+  0 to 1, rounded to the nearest grid point. Edit all four rows to tilt the
+  plane. **Mod × depth** and **Tilt through rows** restore useful orientations.
+  Dark margins can indicate coordinates outside the triangle or insufficient
+  moduli for a complete window and difference.
+
+The range worker computes integer residues exactly by Pascal addition, then
+uses floating-point phases. Zero phase uses a tolerance of 1e-12 turns,
+which gives exact divisibility at depth 0 with window 1. Calculated phases
+very near zero can fall within that tolerance at higher depths.
+The limits are 4–256 rows, up to 1,024 consecutive integer moduli from
+2 through 4,096 and depth 0–8. A large range can take longer than the
+requested playback interval. **Save range PNG** writes the complete image
+to the folder selected in Export. Triangle images use twice the row count
+in each dimension. Slices use 256 × 256 samples.
+
+## Proofs
+
+Open **Proofs → Defects** and step from 5 to 6 to 7. The two primes produce
+blank defect maps. The composite breaks the checkerboard in two different ways.
+Try 45 to see both.
+
+![Defect map for the sum matrix at N = 45](docs/defects.png)
+
+The experiment has its own integer N from 3 through 1024. Opening it pauses
+the triangle sweep and preserves your view. Space starts or stops playback.
+Use ← and → for single steps. Drag to pan, scroll to zoom and double-click
+to fit a matrix. Save matrix PNG writes one pixel per cell to the folder
+chosen under Export. The Export tab itself still targets the triangle.
+
+* **Tiling** uses the [Rousseau and Rousseau preprint](https://arxiv.org/abs/2609.08343v2),
+  Definition 2.1 and Theorem 2.3. For i ≥ j, A = C(i,j) and B = C(N−1−j,N−1−i).
+  Mirror across the main diagonal. Choose S = A+B or W = A−B modulo N.
+  Light cells are nonzero. Hover to inspect both source positions.
+* **Defects** compares each cell with the prime pattern. S should be nonzero
+  at even i+j and W at odd i+j. Coral marks unexpected nonzeros, turquoise
+  marks unexpected zeros. Counts cover the entire square, including reflections.
+* **Lucas** follows S at i = N−2−j for 0 ≤ j < floor(N/2). The sum modulo N
+  equals (L_N−1) mod N. Compare 701, 705 and 709. At 705, 79 nonzero terms
+  cancel. Hover over the bottom strip to locate each term in the square.
+* **Erdős** illustrates [Somani’s solution to problem 397](https://www.erdosproblems.com/397).
+  Set N to 709 and play to vary a from 2 through 64. With B(t) = C(2t,t)
+  and c = 8a²+8a+1 the two paths represent
+  B(a) B(2a+2) B(c) = B(a+1) B(2a) B(c+1).
+  The identity is exact. The diagram independently evaluates each product
+  modulo N, so the displayed comparison is a finite check.
 
 ## Download and run
 
@@ -149,7 +252,7 @@ driver works: `sudo apt install mesa-vulkan-drivers` (lavapipe) and run
 | **↑ / ↓** | rows to fit +1 / −1, then fit (with rows following m: the next / previous modulus) |
 | **Shift** | ×10 for any of the above |
 | hover | inspector: *n*, *k*, `C(n,k)`, `C mod m`, ν_p for each prime factor, the Lucas digit product |
-| click a cell | pin its row for the wave overlay (click the row again, or **Esc**, to release) |
+| click a cell with the wave on | pin its row for the wave overlay (click the row again, or **Esc**, to release) |
 | **W** | show / hide the wave overlay (it fades) |
 | **F11** | fullscreen: the canvas alone, panel, bars and buttons hidden; **Esc** returns |
 | tetra tile | open the 3D tetra stack (drag orbit, right/shift-drag pan, wheel zoom, double-click reset, **G** spacing, **Esc** back) |
@@ -226,7 +329,7 @@ reconstruction does not contain, so there was nothing to port.
 
 ## Modular wave
 
-A translucent square in a corner of the canvas (top right by default; the View
+A translucent square in a corner of the canvas (top right by default; the Tools
 section of the panel moves it, sets the scroll, turns the fill off) plays one row
 of the triangle as a green wave, the tetra stack's wire color:
 
@@ -349,7 +452,7 @@ voids run through the solid as tunnels.
   The rhombic and sphere cells fit the equilateral shape in true spacing (elsewhere
   the slices don't sit in each other's hollows; the panel says so). The flat views
   keep their boxes, and the preview tile its wire cubes.
-* **Entry and exit.** A live preview tile sits in a bottom corner of the 2D canvas,
+* **Entry and exit.** An optional live preview tile sits in a bottom corner of the 2D canvas,
   in the wave box's style (the corner the wave doesn't use). It turns slowly at about
   30 frames a second, as a green wireframe. Hover it and the palette colors run down
   it from the apex to the base in about a third of a second (ease-out, so it snaps
@@ -501,9 +604,9 @@ changes; colors are looked up while drawing.
 ## Sweep
 
 The sweep bar under the canvas plays the modulus through a range, ported from the reference's
-MODULUS SWEEP group (`playBounds`, `nextModInDir`, `buildSeqMods`). Every control
-sits in a fixed-width slot and the explanations are tooltips, so nothing moves
-while the modulus or the mode changes:
+MODULUS SWEEP group (`playBounds`, `nextModInDir`, `buildSeqMods`). The range stays
+beside the mode picker. Scroll horizontally in narrow windows to reach additional
+options.
 
 * **Transport:** jump to the range start, play reverse, play / pause, play forward,
   step back and forward one frame. Steps and typed or slider values always snap to
@@ -627,7 +730,7 @@ while the modulus or the mode changes:
   modulus to start from, so those frames draw the exact residue. What shows there:
   μ = P/Q < 1 has P's holes, and its residue Q·C mod P depends only on Q mod P (3/4
   colors as mod 3, 10/11 as mod 10).
-* **RH fences** (panel): three gauges at n, the sweep's modulus (a fraction's
+* **RH fences** (Tools → Number theory): three gauges at n, the sweep's modulus (a fraction's
   whole part) or the hovered row, each the reading over its bound as a bar, with
   the numbers below and the session's worst reading of each (*reset the log*
   forgets it):

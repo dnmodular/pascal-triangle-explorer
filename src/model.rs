@@ -135,6 +135,11 @@ impl FenceLog {
 
 /// Everything the user can change.
 pub(crate) struct Model {
+    pub(crate) range: range::RangeView,
+    pub(crate) proofs: proofs::Proofs,
+    pub(crate) tab: PanelTab,
+    pub(crate) layer_search: String,
+    pub(crate) invalid_modulus: bool,
     /// The whole modulus the sweep is at, and how far past it a decimal modulus is:
     /// μ = m + sub·10⁻ᵈ (d = the sweep's decimals; sub = 0 for a whole modulus).
     pub(crate) m: u32,
@@ -218,7 +223,14 @@ pub(crate) struct Model {
 impl Model {
     pub(crate) fn new() -> Self {
         let m = 7;
+        let mut wave = WaveOverlay::new();
+        wave.set_visible(false);
         Model {
+            range: range::RangeView::default(),
+            proofs: proofs::Proofs::default(),
+            tab: PanelTab::Explore,
+            layer_search: String::new(),
+            invalid_modulus: false,
             m,
             sub: 0,
             morph: None,
@@ -254,7 +266,7 @@ impl Model {
             hover_row: None,
             sweep: Sweep::default(),
             last_step: None,
-            wave: WaveOverlay::new(),
+            wave,
             pinned_row: None,
             wave_select: WaveSelect::Off,
             wave_row: 0,
@@ -291,6 +303,8 @@ impl Model {
         self.sub = 0;
         self.morph = None;
         self.free_fraction = q > 1;
+        self.rounded = false;
+        self.invalid_modulus = false;
         self.m_text = self.modulus.label();
         if changed && follow {
             self.apply_link();
@@ -354,6 +368,7 @@ impl Model {
                 self.rounded = rounded;
             }
         }
+        self.invalid_modulus = false;
         self.m_text = self.mu_text();
         if changed && follow {
             self.apply_link();
@@ -415,6 +430,9 @@ impl Model {
     /// fraction is kept within the gap to the next visited modulus.
     pub(crate) fn goto_text(&mut self, text: &str) -> bool {
         let t = text.trim();
+        if t.starts_with('-') {
+            return false;
+        }
         // a fraction, "37/5": exactly that μ (in the super-prime walk, its place there)
         if let Some((a, b)) = t.split_once('/') {
             let (Ok(a), Ok(b)) = (a.trim().parse::<u64>(), b.trim().parse::<u64>()) else { return false };
@@ -434,14 +452,21 @@ impl Model {
         if self.super_mode() {
             // a number in the super-prime walk: its nearest super prime
             let Ok(v) = t.parse::<f64>() else { return false };
+            if !v.is_finite() || v <= 0.0 {
+                return false;
+            }
             let q = 1_000_000u32;
-            let Some(i) = self.sweep.super_nearest((v.max(0.0) * q as f64).round().min(u32::MAX as f64) as u32, q) else { return false };
+            let Some(i) = self.sweep.super_nearest((v * q as f64).round().min(u32::MAX as f64) as u32, q) else { return false };
             self.set_super(i, true);
             return true;
         }
         let (ip, fp) = t.split_once('.').unwrap_or((t, ""));
+        let ip = if ip.is_empty() && !fp.is_empty() { "0" } else { ip };
         let (Ok(whole), true) = (ip.parse::<i64>(), fp.chars().all(|c| c.is_ascii_digit())) else { return false };
         let fp = fp.trim_end_matches('0');
+        if whole == 0 && fp.is_empty() {
+            return false;
+        }
         // 0.x: below 1, under every mode's first modulus
         let m = if whole == 0 && !fp.is_empty() { 0 } else { self.sweep.snap(whole) };
         if fp.is_empty() || (m as i64) != whole {
@@ -870,9 +895,10 @@ mod tests {
     fn field_frame(ctx: &egui::Context, v: &mut u32, live: bool, events: Vec<egui::Event>) -> Rect {
         let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 200.0))), events, ..Default::default() };
         let mut rect = Rect::NOTHING;
-        let _ = ctx.run_ui(input, |ui| {
+        let mut output = ctx.run_ui(input, |ui| {
             rect = mono_drag_with(ui, v, 2..=100_000u32, 1.0, live).rect;
         });
+        output.textures_delta.clear();
         rect
     }
 
