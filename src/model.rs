@@ -135,6 +135,7 @@ impl FenceLog {
 
 /// Everything the user can change.
 pub(crate) struct Model {
+    pub(crate) range: range::RangeView,
     pub(crate) proofs: proofs::Proofs,
     pub(crate) tab: PanelTab,
     pub(crate) layer_search: String,
@@ -225,6 +226,7 @@ impl Model {
         let mut wave = WaveOverlay::new();
         wave.set_visible(false);
         Model {
+            range: range::RangeView::default(),
             proofs: proofs::Proofs::default(),
             tab: PanelTab::Explore,
             layer_search: String::new(),

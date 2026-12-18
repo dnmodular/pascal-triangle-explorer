@@ -5,10 +5,17 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum PanelTab {
     Explore,
+    Range,
     Layers,
     Tools,
     Proofs,
     Export,
+}
+
+impl PanelTab {
+    pub(crate) fn independent(self) -> bool {
+        matches!(self, Self::Proofs | Self::Range)
+    }
 }
 
 pub(crate) fn panel_ui(ui: &mut egui::Ui, model: &mut Model, canvas_px: (u32, u32)) {
@@ -24,8 +31,12 @@ pub(crate) fn panel_ui(ui: &mut egui::Ui, model: &mut Model, canvas_px: (u32, u3
         });
     });
     ui.horizontal(|ui| {
-        ui.spacing_mut().button_padding.x = 3.0;
+        ui.spacing_mut().button_padding.x = 2.0;
+        ui.spacing_mut().item_spacing.x = 3.0;
         ui.selectable_value(&mut model.tab, PanelTab::Explore, "Explore");
+        if ui.selectable_value(&mut model.tab, PanelTab::Range, "Range").clicked() {
+            model.sweep.playing = false;
+        }
         ui.selectable_value(&mut model.tab, PanelTab::Layers, "Layers");
         ui.selectable_value(&mut model.tab, PanelTab::Tools, "Tools");
         if ui.selectable_value(&mut model.tab, PanelTab::Proofs, "Proofs").clicked() {
@@ -33,6 +44,7 @@ pub(crate) fn panel_ui(ui: &mut egui::Ui, model: &mut Model, canvas_px: (u32, u3
         }
         ui.selectable_value(&mut model.tab, PanelTab::Export, "Export");
     });
+    if model.tab != PanelTab::Range { model.range.pause(); }
     if model.tab != PanelTab::Proofs {
         model.proofs.pause();
     }
@@ -40,6 +52,7 @@ pub(crate) fn panel_ui(ui: &mut egui::Ui, model: &mut Model, canvas_px: (u32, u3
     egui::ScrollArea::vertical().id_salt(model.tab).auto_shrink([false, false]).show(ui, |ui| {
         match model.tab {
             PanelTab::Explore => explore(ui, model, canvas_px),
+            PanelTab::Range => model.range.controls(ui, &model.export_dir),
             PanelTab::Layers => layers(ui, model),
             PanelTab::Tools => tools(ui, model),
             PanelTab::Proofs => model.proofs.controls(ui, &model.export_dir),

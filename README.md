@@ -15,6 +15,7 @@ plays the sweep. Editing the modulus pauses playback.
 
 * **Explore** holds the view, color presets and palette. The color key shows remainders for whole moduli, sampling up to 12 colors. Hover for exact values. Expand **Row linking
   and sampling** for automatic row counts and supersampling.
+* **Range** combines consecutive moduli and lets you inspect differences across depth.
 * **Layers** searches names and descriptions. Filtering leaves the current
   image intact. A color preset in Explore replaces the active layer stack.
 * **Tools** adds a row wave (**W**), a 3D stack, or number theory gauges.
@@ -27,6 +28,61 @@ plays the sweep. Editing the modulus pauses playback.
 The look, palettes, controls and keys follow `reference/pascal-core.html`; the
 layer stack (measures blended into a field, transforms on top, two field color
 modes) follows the `MAP_MODES` registry of `reference/pascal.html`.
+
+## Range
+
+Open **Range → Resonance**. Leave the moduli at 2 through 65 and the row count
+at 128. From left to right these are depth 0, depth 1 and depth 1 with
+**Average first** set to 8. The middle image is the starting view.
+
+![Resonance of raw phases, adjacent differences and differences after local averaging](docs/range.png)
+
+Click any triangle cell to follow it through the moduli and difference depths.
+Hover for values, drag to pan, scroll to zoom and double-click to fit.
+Space starts or pauses playback. The arrows step the selected animation.
+Slide translates the entire interval. Start and End move one boundary.
+Depth cycles through the available difference orders. The range runs independently
+of Explore and pauses that sweep when opened.
+
+### What the colors measure
+
+At each cell C = binomial(n,k), the starting phase is (C mod m)/m in turns.
+Depth 1 subtracts the next phase from the current one and wraps modulo one.
+Depth d repeats this d times. With no averaging the result is the fractional
+part of C times d! divided by m(m+1)…(m+d). Each difference consumes one
+sample, so 64 moduli give 63 first differences.
+
+* **Interference** colors the first available phase. Set the start to 10 and
+  depth to 1 to see the phase of C modulo 110. Slide to see the next pair.
+* **Resonance** averages the phase vectors across all valid starting moduli.
+  Hue gives direction. Brightness scales with the square root of magnitude.
+  Opposite vectors cancel. A dark area can reflect many different arrangements.
+* **Zeros**, **Dwell** and **Reversals** are three exposures. They show the
+  frequency of zero phase, time within a circular distance of a target, and
+  the fraction of consecutive shortest moves that change direction.
+  Zero moves, half turns and cancelled phases break a run. An empty run
+  displays zero. These views use the Inferno palette with square-root scaling.
+* **Average first** replaces each sliding window of up to 64 phases with its
+  circular mean before differencing. The smallest contributing mean magnitude
+  weights each difference in Interference, Resonance and the slice. A cancelled
+  window has no direction and contributes zero to the vector sum. For Zeros
+  and Dwell it counts as a miss. Set the window to 1 to disable this step.
+* **4D slice** samples row n, column k, starting modulus m and depth d.
+  Each coordinate equals Start + Across × x + Down × y for x and y from
+  0 to 1, rounded to the nearest grid point. Edit all four rows to tilt the
+  plane. **Mod × depth** and **Tilt through rows** restore useful orientations.
+  Dark margins can indicate coordinates outside the triangle or insufficient
+  moduli for a complete window and difference.
+
+The range worker computes integer residues exactly by Pascal addition, then
+uses floating-point phases. Zero phase uses a tolerance of 1e-12 turns,
+which gives exact divisibility at depth 0 with window 1. Calculated phases
+very near zero can fall within that tolerance at higher depths.
+The limits are 4–256 rows, up to 1,024 consecutive integer moduli from
+2 through 4,096 and depth 0–8. A large range can take longer than the
+requested playback interval. **Save range PNG** writes the complete image
+to the folder selected in Export. Triangle images use twice the row count
+in each dimension. Slices use 256 × 256 samples.
 
 ## Proofs
 
